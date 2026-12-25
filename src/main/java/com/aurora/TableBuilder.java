@@ -11,6 +11,7 @@ public class TableBuilder {
     private final List<String> columns = new ArrayList<>();
     private final List<String> columnNames = new ArrayList<>();
     private final List<String> indexes = new ArrayList<>();
+    private final List<String> constraints = new ArrayList<>();
     private final Dialect dialect;
 
     public TableBuilder(String tableName, Dialect dialect) {
@@ -132,7 +133,7 @@ public class TableBuilder {
     public TableBuilder foreign(String column, String referencedTable, String referencedColumn) {
         columns.add(column + " BIGINT NOT NULL");
         columnNames.add(column);
-        columns.add("CONSTRAINT fk_" + tableName + "_" + column
+        constraints.add("CONSTRAINT fk_" + tableName + "_" + column
                 + " FOREIGN KEY (" + column + ")"
                 + " REFERENCES " + referencedTable + "(" + referencedColumn + ")"
                 + " ON DELETE CASCADE ON UPDATE CASCADE");
@@ -208,7 +209,7 @@ public class TableBuilder {
 
     public String toSQL() {
         return "CREATE TABLE " + tableName + " (\n  " +
-                String.join(",\n  ", columns) +
+                String.join(",\n  ", getColumns()) +
                 "\n);";
     }
 
@@ -217,6 +218,10 @@ public class TableBuilder {
     }
 
     public String getTableName() { return tableName; }
-    public List<String> getColumns() { return columns; }
+    public List<String> getColumns() {
+        List<String> all = new ArrayList<>(columns);
+        all.addAll(constraints);
+        return all;
+    }
     public List<String> getColumnNames() { return columnNames; }
 }

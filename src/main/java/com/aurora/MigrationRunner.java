@@ -52,6 +52,7 @@ public class MigrationRunner {
                             st.execute(sql);
                         }
                     }
+                    record(conn, version);
                     conn.commit();
                 } catch (SQLException e) {
                     conn.rollback();
@@ -59,7 +60,6 @@ public class MigrationRunner {
                 }
             }
 
-            record(version);
             recordHistory(version, "up", schema.getOperations(), history);
 
             System.out.println("   Done / Feito: " + version);
@@ -68,8 +68,6 @@ public class MigrationRunner {
 
     public void rollback() throws SQLException {
         TableBuilder.Dialect dialect = detectDialect();
-
-        if (migrations.isEmpty()) return;
 
         String last = getLastRan();
         if (last == null) {
@@ -82,7 +80,10 @@ public class MigrationRunner {
                 .findFirst()
                 .orElse(null);
 
-        if (migration == null) return;
+        if (migration == null) {
+            throw new IllegalStateException(
+                    "Classe da migration nao encontrada / Migration class not found: " + last);
+        }
 
         System.out.println("\nRolling back / Revertendo: " + last);
 
@@ -98,6 +99,7 @@ public class MigrationRunner {
                         st.execute(sql);
                     }
                 }
+                deleteRecord(conn, last);
                 conn.commit();
             } catch (SQLException e) {
                 conn.rollback();
@@ -105,7 +107,6 @@ public class MigrationRunner {
             }
         }
 
-        deleteRecord(last);
         recordHistory(last, "rollback", schema.getOperations(), migration.history());
 
         System.out.println("Rolled back / Revertido: " + last);
@@ -245,19 +246,17 @@ public class MigrationRunner {
         }
     }
 
-    private void record(String version) throws SQLException {
+    private void record(Connection conn, String version) throws SQLException {
         String sql = "INSERT INTO aurora_migrations (migration) VALUES (?)";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, version);
             ps.executeUpdate();
         }
     }
 
-    private void deleteRecord(String version) throws SQLException {
+    private void deleteRecord(Connection conn, String version) throws SQLException {
         String sql = "DELETE FROM aurora_migrations WHERE migration = ?";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, version);
             ps.executeUpdate();
         }
