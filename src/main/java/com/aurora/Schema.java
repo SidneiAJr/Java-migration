@@ -1,4 +1,4 @@
-package com.javel;
+package com.aurora;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,10 +49,10 @@ public class Schema {
     public void addColumn(String table, Consumer<TableBuilder> callback) {
         TableBuilder builder = new TableBuilder(table, dialect);
         callback.accept(builder);
-        String colSQL = builder.toSQL()
-                .replaceAll("CREATE TABLE .*?\\(\n  ", "")
-                .replaceAll("\n\\);", "");
-        sqls.add("ALTER TABLE " + table + " ADD COLUMN " + colSQL + ";");
+        for (String definition : builder.getColumns()) {
+            String keyword = definition.startsWith("CONSTRAINT") ? " ADD " : " ADD COLUMN ";
+            sqls.add("ALTER TABLE " + table + keyword + definition + ";");
+        }
         sqls.addAll(builder.getIndexSQL());
 
         SchemaOperation op = new SchemaOperation();

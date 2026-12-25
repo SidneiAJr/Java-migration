@@ -1,4 +1,4 @@
-package com.javel;
+package com.aurora;
 
 import javax.sql.DataSource;
 import java.sql.*;
@@ -21,7 +21,7 @@ public class MigrationRunner {
 
     public void run() throws SQLException {
         TableBuilder.Dialect dialect = detectDialect();
-        ensureHistoryTable();
+        ensureHistoryTable(dialect);
 
         for (Migration migration : migrations) {
             String version = migration.version();
@@ -113,19 +113,22 @@ public class MigrationRunner {
 
     // ── Tabelas de controle ───────────────────────────────────
 
-    private void ensureHistoryTable() throws SQLException {
+    private void ensureHistoryTable(TableBuilder.Dialect dialect) throws SQLException {
+        String idColumn = dialect == TableBuilder.Dialect.POSTGRESQL
+                ? "SERIAL PRIMARY KEY"
+                : "INT AUTO_INCREMENT PRIMARY KEY";
         try (Connection conn = dataSource.getConnection();
              Statement st = conn.createStatement()) {
             st.execute("""
-                CREATE TABLE IF NOT EXISTS javel_migrations (
-                  id           INT AUTO_INCREMENT PRIMARY KEY,
+                CREATE TABLE IF NOT EXISTS aurora_migrations (
+                  id           %s,
                   migration    VARCHAR(255) NOT NULL,
                   executed_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
-                """);
+                """.formatted(idColumn));
             st.execute("""
-                CREATE TABLE IF NOT EXISTS javel_migration_history (
-                  id              INT AUTO_INCREMENT PRIMARY KEY,
+                CREATE TABLE IF NOT EXISTS aurora_migration_history (
+                  id              %s,
                   migration       VARCHAR(255) NOT NULL,
                   operacao        VARCHAR(10)  NOT NULL,
                   tabela          VARCHAR(255),
@@ -137,7 +140,7 @@ public class MigrationRunner {
                   executado_em    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                   entry           TEXT
                 )
-                """);
+                """.formatted(idColumn));
         }
     }
 
@@ -154,7 +157,7 @@ public class MigrationRunner {
         String entries = history.isEmpty() ? null : String.join(" | ", history.getEntries());
 
         String sql = """
-            INSERT INTO javel_migration_history
+            INSERT INTO aurora_migration_history
               (migration, operacao, tabela, tipo_operacao, colunas, coluna_antiga, coluna_nova, executado_por, entry)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
@@ -224,7 +227,7 @@ public class MigrationRunner {
     }
 
     private boolean alreadyRan(String version) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM javel_migrations WHERE migration = ?";
+        String sql = "SELECT COUNT(*) FROM aurora_migrations WHERE migration = ?";
         try (Connection conn = dataSource.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, version);
@@ -234,7 +237,7 @@ public class MigrationRunner {
     }
 
     private String getLastRan() throws SQLException {
-        String sql = "SELECT migration FROM javel_migrations ORDER BY id DESC LIMIT 1";
+        String sql = "SELECT migration FROM aurora_migrations ORDER BY id DESC LIMIT 1";
         try (Connection conn = dataSource.getConnection();
              Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery(sql)) {
@@ -243,7 +246,7 @@ public class MigrationRunner {
     }
 
     private void record(String version) throws SQLException {
-        String sql = "INSERT INTO javel_migrations (migration) VALUES (?)";
+        String sql = "INSERT INTO aurora_migrations (migration) VALUES (?)";
         try (Connection conn = dataSource.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, version);
@@ -252,7 +255,7 @@ public class MigrationRunner {
     }
 
     private void deleteRecord(String version) throws SQLException {
-        String sql = "DELETE FROM javel_migrations WHERE migration = ?";
+        String sql = "DELETE FROM aurora_migrations WHERE migration = ?";
         try (Connection conn = dataSource.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, version);

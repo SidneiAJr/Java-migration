@@ -1,4 +1,4 @@
-package com.javel;
+package com.aurora;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -95,7 +95,7 @@ public class TableBuilder {
     }
 
     public TableBuilder datetime(String name) {
-        columns.add(name + " DATETIME");
+        columns.add(name + (dialect == Dialect.POSTGRESQL ? " TIMESTAMP" : " DATETIME"));
         columnNames.add(name);
         return this;
     }
@@ -217,5 +217,6 @@ public class TableBuilder {
     }
 
     public String getTableName() { return tableName; }
+    public List<String> getColumns() { return columns; }
     public List<String> getColumnNames() { return columnNames; }
 }

@@ -1,4 +1,4 @@
-package com.javel;
+package com.aurora;
 
 import java.util.List;
 

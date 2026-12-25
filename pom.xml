@@ -5,11 +5,11 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>io.github.sidneiajr</groupId>
-    <artifactId>javel-migration</artifactId>
-    <version>0.0.1</version>
+    <artifactId>aurora-migrate</artifactId>
+    <version>0.0.1-alpha</version>
     <packaging>jar</packaging>
 
-    <name>javel-migration</name>
+    <name>aurora-migrate</name>
     <description>Laravel-style database migrations for Java. No SQL by hand, no YAML, no Flyway.</description>
     <url>https://github.com/SidneiAJr/Java-migration</url>
 

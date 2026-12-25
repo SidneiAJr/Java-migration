@@ -1,4 +1,4 @@
-package com.javel;
+package com.aurora;
 
 import org.h2.jdbcx.JdbcDataSource;
 
@@ -14,30 +14,66 @@ import java.sql.*;
 import java.util.*;
 import java.util.logging.Logger;
 
-public class MigrationCLI {
+public class Aurora {
 
     public static void main(String[] args) throws Exception {
         String command = args.length > 0 ? args[0] : "migrate";
 
         Properties props = loadProperties();
+        createPostgresDatabase(props);
         DataSource ds = buildDataSource(props);
         List<Migration> migrations = scanMigrations();
 
-        MigrationRunner runner = new MigrationRunner(ds, migrations);
-
-        switch (command) {
-            case "migrate" -> {
-                System.out.println("\n=== RODANDO MIGRATIONS / RUNNING MIGRATIONS ===");
-                runner.run();
-            }
-            case "rollback" -> {
-                System.out.println("\n=== ROLLBACK ===");
-                runner.rollback();
-            }
-            default -> System.out.println("Comando desconhecido / Unknown command: " + command);
+        if (migrations.isEmpty()) {
+            System.out.println("Nenhuma migration encontrada / No migrations found.");
         }
 
-        System.exit(0);
+        MigrationRunner runner = new MigrationRunner(ds, migrations);
+
+        try {
+            switch (command) {
+                case "migrate" -> {
+                    System.out.println("\n=== RODANDO MIGRATIONS / RUNNING MIGRATIONS ===");
+                    runner.run();
+                }
+                case "rollback" -> {
+                    System.out.println("\n=== ROLLBACK ===");
+                    runner.rollback();
+                }
+                default -> throw new IllegalArgumentException("Comando desconhecido / Unknown command: " + command);
+            }
+        } finally {
+            // encerra a thread de limpeza do driver MySQL / stops the MySQL cleanup thread
+            if (props.getProperty("spring.datasource.url", "").startsWith("jdbc:mysql")) {
+                com.mysql.cj.jdbc.AbandonedConnectionCleanupThread.checkedShutdown();
+            }
+        }
+    }
+
+    private static void createPostgresDatabase(Properties props) throws SQLException {
+        String url = props.getProperty("spring.datasource.url", "");
+        var match = java.util.regex.Pattern
+                .compile("^(jdbc:postgresql://[^/]+/)(\\w+)(\\?.*)?$")
+                .matcher(url);
+        if (!match.matches()) return; // outros bancos ou URL fora do padrão
+
+        String name = match.group(2);
+        String params = match.group(3) == null ? "" : match.group(3);
+
+        try (Connection conn = DriverManager.getConnection(
+                     match.group(1) + "postgres" + params,
+                     props.getProperty("spring.datasource.username"),
+                     props.getProperty("spring.datasource.password", ""));
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT 1 FROM pg_database WHERE datname = ?")) {
+            ps.setString(1, name);
+            if (!ps.executeQuery().next()) {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("CREATE DATABASE \"" + name + "\"");
+                    System.out.println("Banco criado / Database created: " + name);
+                }
+            }
+        }
     }
 
     private static Properties loadProperties() throws IOException {
@@ -81,7 +117,7 @@ public class MigrationCLI {
 
         URLClassLoader classLoader = new URLClassLoader(
                 new URL[]{ classesDir.toUri().toURL() },
-                MigrationCLI.class.getClassLoader()
+                Aurora.class.getClassLoader()
         );
 
         List<Migration> migrations = new ArrayList<>();
@@ -101,11 +137,20 @@ public class MigrationCLI {
                                 && !Modifier.isAbstract(clazz.getModifiers())) {
                             migrations.add((Migration) clazz.getDeclaredConstructor().newInstance());
                         }
-                    } catch (Exception ignored) {}
+                    } catch (Exception e) {
+                        throw new RuntimeException("Erro ao carregar / Failed to load: " + className, e);
+                    }
                 });
 
-        migrations.sort(Comparator.comparing(m -> m.getClass().getSimpleName()));
+        migrations.sort(Comparator
+                .comparingInt((Migration m) -> versionNumber(m))
+                .thenComparing(Migration::version));
         return migrations;
+    }
+
+    private static int versionNumber(Migration m) {
+        var match = java.util.regex.Pattern.compile("^V(\\d+)").matcher(m.version());
+        return match.find() ? Integer.parseInt(match.group(1)) : Integer.MAX_VALUE;
     }
 
     static class SimpleDataSource implements DataSource {

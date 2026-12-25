@@ -1,4 +1,4 @@
-package com.javel;
+package com.aurora;
 
 public abstract class Migration {
 
